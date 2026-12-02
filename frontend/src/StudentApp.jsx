@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import api from './api';
 import StudentForm from './components/StudentForm';
 import StudentList from './components/StudentList';
+import StudentBrowser from './components/StudentBrowser';
 import './StudentApp.css';
 import './account.css';
 
@@ -30,6 +31,7 @@ function App({ user, onBack }) {
   const [search, setSearch] = useState('');
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [profile, setProfile] = useState(null);
+  const [selectedId, setSelectedId] = useState(null);
 
   const loadStudents = (manual = false) => {
     setRefreshing(true);
@@ -145,104 +147,11 @@ function App({ user, onBack }) {
       .includes(q)
   );
 
-  // Account bar shown at the top of every student records page
-  const accountBar = (
-    <div className="account-bar">
-      <span className="account-avatar">{(user.name || '?')[0].toUpperCase()}</span>
-      <div className="account-info">
-        <span className="account-label">Signed in as</span>
-        <span className="account-name">{user.name}</span>
-        <span className="account-email">{user.email}</span>
-      </div>
-      <span className={`role-badge ${isAdmin ? 'admin' : 'user'}`}>
-        {isAdmin ? 'Admin · Full access' : 'User · Read-only'}
-      </span>
-    </div>
-  );
-
-  if (page === 'home') {
-    const latest = students[students.length - 1];
-    const cards = [
-      ['students', 'Students', 'Browse every record, search by name or course, and open a full profile.'],
-      ...(isAdmin
-        ? [
-            ['add', 'Add student', 'Enroll a new student with their personal and course details.'],
-            ['manage', 'Manage students', 'Edit details or remove records when something changes.'],
-          ]
-        : []),
-    ];
-
-    return (
-      <div className="landing">
-        {accountBar}
-
-        <header className="land-nav">
-          <span className="land-brand">
-            <span className="logo">V</span>
-            <span>Student Records</span>
-          </span>
-          <nav className="land-links">
-            <button onClick={onBack}>← Account</button>
-            <button onClick={() => goTo('students')}>Students</button>
-            {isAdmin && <button onClick={() => goTo('add')}>Add student</button>}
-            {isAdmin && <button onClick={() => goTo('manage')}>Manage</button>}
-          </nav>
-        </header>
-
-        <section className="land-hero">
-          <div className="land-copy">
-            <h1>Student records, kept in good order.</h1>
-            <p className="land-lead">
-              {isAdmin
-                ? "Add new enrollments, find anyone in seconds, and keep every student's details up to date in one place."
-                : 'Browse student records and find anyone in seconds. You have read-only access.'}
-            </p>
-            <div className="land-cta">
-              <button className="btn solid" onClick={() => goTo('students')}>View students</button>
-              {isAdmin && (
-                <button className="btn" onClick={() => goTo('add')}>Add student</button>
-              )}
-            </div>
-          </div>
-
-          <div className="land-visual" aria-hidden="true">
-            <span className="crest" />
-            <div className="peek">
-              <span className="peek-label">{latest ? 'Recently added' : 'Your first student'}</span>
-              <div className="peek-row">
-                <span className="peek-avatar">
-                  {latest ? (latest.firstname[0] + latest.lastname[0]).toUpperCase() : 'SR'}
-                </span>
-                <div className="peek-text">
-                  <strong>{latest ? `${latest.firstname} ${latest.lastname}` : 'Appears here'}</strong>
-                  <span>{latest ? `${latest.course} · ${years[latest.year]} year` : 'Add a student to begin'}</span>
-                </div>
-              </div>
-            </div>
-            <div className="peek-chip"><b>{students.length}</b> enrolled</div>
-          </div>
-        </section>
-
-        {error && <div className="notice bad">{error}</div>}
-
-        <section className="land-cards">
-          {cards.map(([target, title, text]) => (
-            <button key={target} className="land-card" onClick={() => goTo(target)}>
-              <h2>{title}</h2>
-              <p>{text}</p>
-            </button>
-          ))}
-        </section>
-
-        <footer>
-          <span>Student Records • Ulysses Pogi</span>
-          <span>Veritas • Laravel API + React</span>
-        </footer>
-      </div>
-    );
-  }
+  // Safety net: a normal user can never see the add or manage pages
+  const currentPage = !isAdmin && (page === 'add' || page === 'manage') ? 'students' : page;
 
   const titles = {
+    home: ['Register', `${students.length} students enrolled`],
     students: ['Students', `${students.length} records`],
     add: [
       editingId ? 'Edit student' : 'Add student',
@@ -251,45 +160,60 @@ function App({ user, onBack }) {
     manage: ['Manage students', 'Edit or delete records'],
   };
 
-  // Safety net: a normal user can never see the add or manage pages
-  const currentPage = !isAdmin && (page === 'add' || page === 'manage') ? 'students' : page;
+  const cards = [
+    ['students', 'Students', 'Browse every record, search by name or course, and read a full file.'],
+    ...(isAdmin
+      ? [
+          ['add', 'Add student', 'Enroll a new student with their personal and course details.'],
+          ['manage', 'Manage students', 'Edit details or remove records when something changes.'],
+        ]
+      : []),
+  ];
+
+  const navItem = (key, label) => (
+    <button
+      className={`nav-item ${currentPage === key ? 'active' : ''}`}
+      onClick={() => goTo(key)}
+    >
+      {label}
+    </button>
+  );
 
   return (
-    <div className="layout">
-      <aside className="sidebar">
+    <div className="shell">
+      <header className="topbar">
         <button className="brand" onClick={() => goTo('home')} title="Back to home">
-          <span className="logo">V</span>
-          <span>Student Records</span>
+          <span className="logo">H</span>
+          <span>Hogwarts</span>
         </button>
+
         <nav>
-          <button className="nav-item" onClick={onBack}>
-            ← Account
-          </button>
-          <button className={`nav-item ${currentPage === 'students' ? 'active' : ''}`} onClick={() => goTo('students')}>
-            Students
-          </button>
-          {isAdmin && (
-            <button className={`nav-item ${currentPage === 'add' ? 'active' : ''}`} onClick={() => goTo('add')}>
-              Add student
-            </button>
-          )}
-          {isAdmin && (
-            <button className={`nav-item ${currentPage === 'manage' ? 'active' : ''}`} onClick={() => goTo('manage')}>
-              Manage students
-            </button>
-          )}
+          {navItem('home', 'Home')}
+          {navItem('students', 'Students')}
+          {isAdmin && navItem('add', 'Add student')}
+          {isAdmin && navItem('manage', 'Manage')}
         </nav>
-      </aside>
+
+        <div className="account-chip">
+          <span className="account-avatar">{(user.name || '?')[0].toUpperCase()}</span>
+          <div className="account-info">
+            <span className="account-name">{user.name}</span>
+            <span className="account-email">{user.email}</span>
+          </div>
+          <span className={`role-badge ${isAdmin ? 'admin' : 'user'}`}>
+            {isAdmin ? 'Admin' : 'Read-only'}
+          </span>
+          <button className="btn" onClick={onBack}>Account</button>
+        </div>
+      </header>
 
       <main className="content">
-        {accountBar}
-
-        <header className="page-head">
+        <div className="page-head">
           <h1>{titles[currentPage][0]}</h1>
           <p>{titles[currentPage][1]}</p>
-        </header>
+        </div>
 
-        {!isAdmin && (
+        {!isAdmin && currentPage !== 'home' && (
           <div className="notice ok">
             You are logged in as a user. You have read-only access to student records.
           </div>
@@ -297,6 +221,25 @@ function App({ user, onBack }) {
 
         {message && <div className="notice ok">{message}</div>}
         {error && <div className="notice bad">{error}</div>}
+
+        {currentPage === 'home' && (
+          <>
+            <p className="home-lead">
+              {isAdmin
+                ? "Add new enrollments, find anyone in seconds, and keep every student's details up to date."
+                : 'Browse student records and find anyone in seconds. You have read-only access.'}
+            </p>
+            <section className="home-cards">
+              {cards.map(([target, title, text]) => (
+                <button key={target} className="home-card" onClick={() => goTo(target)}>
+                  <h2>{title}</h2>
+                  <p>{text}</p>
+                  <span className="go">Open →</span>
+                </button>
+              ))}
+            </section>
+          </>
+        )}
 
         {isAdmin && currentPage === 'add' && (
           <StudentForm
@@ -308,7 +251,7 @@ function App({ user, onBack }) {
           />
         )}
 
-        {currentPage !== 'add' && (
+        {(currentPage === 'students' || currentPage === 'manage') && (
           <div className="toolbar">
             <div className="search-box">
               <input
@@ -336,14 +279,28 @@ function App({ user, onBack }) {
           </div>
         )}
 
-        {currentPage !== 'add' && (loading ? (
+        {currentPage === 'students' && (loading ? (
+          <p>Loading...</p>
+        ) : (
+          <StudentBrowser
+            students={filtered}
+            allStudents={students}
+            selectedId={selectedId}
+            onSelect={setSelectedId}
+            isAdmin={isAdmin}
+            onEdit={handleEdit}
+            onDelete={setDeleteTarget}
+          />
+        ))}
+
+        {currentPage === 'manage' && (loading ? (
           <p>Loading...</p>
         ) : (
           <StudentList
             students={filtered}
             allStudents={students}
             onSelect={setProfile}
-            showActions={isAdmin && currentPage === 'manage'}
+            showActions
             onEdit={handleEdit}
             onDelete={setDeleteTarget}
           />
@@ -351,14 +308,14 @@ function App({ user, onBack }) {
 
         <footer>
           <span>Student Records • Ulysses Pogi</span>
-          <span>Veritas • Laravel API + React</span>
+          <span>Hogwarts • Laravel API + React</span>
         </footer>
       </main>
 
       {profile && (
         <div className="overlay" onClick={() => setProfile(null)}>
           <div className="profile" onClick={(e) => e.stopPropagation()}>
-            <button className="profile-close" onClick={() => setProfile(null)}>×</button>
+            <button className="profile-close" onClick={() => setProfile(null)} aria-label="Close">×</button>
             <div className="profile-top">
               <div className="avatar">{(profile.firstname[0] + profile.lastname[0]).toUpperCase()}</div>
               <h3>{profile.firstname} {profile.middlename} {profile.lastname}</h3>

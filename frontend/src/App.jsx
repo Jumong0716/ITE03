@@ -4,6 +4,18 @@ import StudentApp from './StudentApp';
 import './App.css';
 import './account.css';
 
+function BrandPanel() {
+  return (
+    <header className="auth-brand">
+      <div className="brand-row">
+        <span className="logo">H</span>
+        <span>Hogwarts</span>
+      </div>
+      <p>Student register</p>
+    </header>
+  );
+}
+
 export default function App() {
   const [mode, setMode] = useState('login');
   const [form, setForm] = useState({
@@ -84,65 +96,68 @@ export default function App() {
 
   if (user) {
     return (
-      <main className="container">
-        <section className="card">
-          <div className="brand-row">
-            <span className="logo">V</span>
-            <span>Veritas</span>
-          </div>
-          <div className="avatar">{(user.name || '?')[0].toUpperCase()}</div>
-          <h1>Welcome!</h1>
-          <p>You are successfully authenticated.</p>
-          <div className="user-info">
-            <p><strong>Name:</strong> {user.name}</p>
-            <p><strong>Email:</strong> {user.email}</p>
-            <p><strong>Role:</strong> {user.role}</p>
-          </div>
+      <main className="auth-screen">
+        <BrandPanel />
+        <section className="auth-panel">
+          <div className="auth-form">
+            <div className="avatar-sq">{(user.name || '?')[0].toUpperCase()}</div>
+            <h1>Welcome, {user.name}</h1>
+            <p className="lead">You are signed in.</p>
 
-          {user.role === 'admin' ? (
-            <div className="role-panel admin">
-              <h2>Admin Controls</h2>
-              <p>You can create, update, and delete student records.</p>
+            <div className="user-info">
+              <p><strong>Name</strong> <span>{user.name}</span></p>
+              <p><strong>Email</strong> <span>{user.email}</span></p>
+              <p><strong>Role</strong> <span>{user.role}</span></p>
             </div>
-          ) : (
-            <div className="role-panel user">
-              <p>You have read-only access to student records.</p>
-            </div>
-          )}
 
-          <div className="card-actions">
-            <button className="btn-records" onClick={() => setShowRecords(true)}>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <rect x="3" y="4" width="18" height="16" rx="2" />
-                <path d="M3 10h18M9 4v16" />
-              </svg>
-              <span>Open Student Records</span>
-              <svg className="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M5 12h14M13 6l6 6-6 6" />
-              </svg>
-            </button>
-            <button className="btn" onClick={handleLogout}>Logout</button>
+            {user.role === 'admin' ? (
+              <div className="role-panel admin">
+                <h2>Administrator</h2>
+                <p>You can create, update, and delete student records.</p>
+              </div>
+            ) : (
+              <div className="role-panel user">
+                <p>You have read-only access to student records.</p>
+              </div>
+            )}
+
+            <div className="card-actions">
+              <button className="btn-records" onClick={() => setShowRecords(true)}>
+                <span>Open student records</span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="square" aria-hidden="true">
+                  <path d="M5 12h14M13 6l6 6-6 6" />
+                </svg>
+              </button>
+              <button className="btn" onClick={handleLogout}>Log out</button>
+            </div>
           </div>
         </section>
       </main>
     );
   }
 
-  return (
-    <main className="container">
-      <section className="card">
-        <div className="brand-row">
-          <span className="logo">V</span>
-          <span>Veritas</span>
-        </div>
-        <h1>{mode === 'login' ? 'Login' : 'Create Account'}</h1>
-        <p>React and Laravel Authentication</p>
+  const switchMode = (key) => {
+    setMode(key);
+    setError('');
+    setMessage('');
+  };
 
-        {message && <p className="success">{message}</p>}
-        {error && <p className="error">{error}</p>}
+  const formPage = (formMode) => {
+    const active = mode === formMode;
+    return (
+      <div className="auth-form">
+        <h1>{formMode === 'login' ? 'Sign in' : 'Create account'}</h1>
+        <p className="lead">
+          {formMode === 'login'
+            ? 'Enter your details to open the register.'
+            : 'Register to request access to student records.'}
+        </p>
+
+        {active && message && <p className="success">{message}</p>}
+        {active && error && <p className="error">{error}</p>}
 
         <form onSubmit={handleSubmit}>
-          {mode === 'register' && (
+          {formMode === 'register' && (
             <input
               name="name"
               placeholder="Full name"
@@ -170,7 +185,7 @@ export default function App() {
             required
           />
 
-          {mode === 'register' && (
+          {formMode === 'register' && (
             <input
               type="password"
               name="password_confirmation"
@@ -181,30 +196,71 @@ export default function App() {
             />
           )}
 
-          <button className="btn solid" type="submit" disabled={loading}>
-            {loading ? 'Please wait...' :
-              mode === 'login' ? 'Login' : 'Register'}
+          <button className="btn solid" type="submit" disabled={loading || !active}>
+            {loading && active ? 'Please wait...' :
+              formMode === 'login' ? 'Sign in' : 'Register'}
           </button>
         </form>
+      </div>
+    );
+  };
 
-        <p className="switch">
-          {mode === 'login'
-            ? "Don't have an account?"
-            : 'Already have an account?'}
-          {' '}
+  // The welcome page that shows while the other side of the book holds the form
+  const introPage = (visibleIn) => (
+    <div className="intro" aria-hidden={mode !== visibleIn}>
+      <span className="intro-rule" aria-hidden="true" />
+      <h2>Start your journey at Hogwarts</h2>
+      <p className="intro-text">
+        Every great story begins with a single page. Enroll new students,
+        find any record in seconds, and keep the whole register in order.
+      </p>
+      <ul className="intro-list">
+        <li>Enroll new students in moments</li>
+        <li>Search by name, course or year</li>
+        <li>Keep every file accurate and up to date</li>
+      </ul>
+      <p className="intro-turn">
+        {visibleIn === 'login' ? 'New to the school?' : 'Already enrolled?'}{' '}
+        <button
+          className="link"
+          type="button"
+          tabIndex={mode === visibleIn ? 0 : -1}
+          onClick={() => switchMode(visibleIn === 'login' ? 'register' : 'login')}
+        >
+          Turn the page →
+        </button>
+      </p>
+    </div>
+  );
+
+  return (
+    <main className="auth-screen">
+      <BrandPanel />
+
+      <div className="auth-tabs" role="tablist">
+        {[['login', 'Sign in'], ['register', 'Register']].map(([key, label]) => (
           <button
-            className="link"
+            key={key}
             type="button"
-            onClick={() => {
-              setMode(mode === 'login' ? 'register' : 'login');
-              setError('');
-              setMessage('');
-            }}
+            role="tab"
+            aria-selected={mode === key}
+            className={`auth-tab ${mode === key ? 'active' : ''}`}
+            onClick={() => switchMode(key)}
           >
-            {mode === 'login' ? 'Register' : 'Login'}
+            {label}
           </button>
-        </p>
-      </section>
+        ))}
+      </div>
+
+      <div className="book" data-mode={mode}>
+        <section className="page page-left base">{introPage('register')}</section>
+        <section className="page page-right base">{introPage('login')}</section>
+
+        <div className="leaf" data-mode={mode}>
+          <div className="face face-front page page-right">{formPage('register')}</div>
+          <div className="face face-back page page-left">{formPage('login')}</div>
+        </div>
+      </div>
     </main>
   );
 }
