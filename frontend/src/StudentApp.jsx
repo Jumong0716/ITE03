@@ -1,13 +1,9 @@
 import { useState, useEffect } from 'react';
+import api from './api';
 import StudentForm from './components/StudentForm';
 import StudentList from './components/StudentList';
 import './StudentApp.css';
-
-const API_URL = 'http://127.0.0.1:8000/api/students';
-const headers = {
-  'Content-Type': 'application/json',
-  'Accept': 'application/json',
-};
+import './account.css';
 
 const emptyForm = {
   firstname: '',
@@ -20,7 +16,9 @@ const emptyForm = {
 
 const years = { 1: '1st', 2: '2nd', 3: '3rd', 4: '4th' };
 
-function App() {
+function App({ user, onBack }) {
+  const isAdmin = user.role === 'admin';
+
   const [students, setStudents] = useState([]);
   const [refreshing, setRefreshing] = useState(false);
   const [form, setForm] = useState(emptyForm);
@@ -33,55 +31,46 @@ function App() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [profile, setProfile] = useState(null);
 
-const loadStudents = (manual = false) => {
-  setRefreshing(true);
-  setError('');
-  if (manual) setMessage('');
+  const loadStudents = (manual = false) => {
+    setRefreshing(true);
+    setError('');
+    if (manual) setMessage('');
 
-  return fetch(API_URL, { headers })
-    .then((res) => res.json())
-    .then((data) => {
-      setStudents(data);
-      if (manual) setMessage('Student list refreshed.');
-    })
-    .catch(() => {
-      setError('Could not load students. Is Laravel running?');
-    })
-    .finally(() => {
-      setLoading(false);
-      setRefreshing(false);
-    });
-};
+    return api.get('/students')
+      .then((res) => {
+        setStudents(res.data);
+        if (manual) setMessage('Student list refreshed.');
+      })
+      .catch(() => {
+        setError('Could not load students. Is Laravel running?');
+      })
+      .finally(() => {
+        setLoading(false);
+        setRefreshing(false);
+      });
+  };
 
-useEffect(() => {
-  loadStudents();
-}, []);
+  useEffect(() => {
+    loadStudents();
+  }, []);
 
   const handleChange = (e) => {
     setForm({ ...form, [e.target.name]: e.target.value });
   };
 
-  // CREATE and UPDATE
+  // CREATE and UPDATE (admin only)
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!isAdmin) return;
+
     setError('');
     setMessage('');
 
-    const url = editingId ? `${API_URL}/${editingId}` : API_URL;
-    const method = editingId ? 'PUT' : 'POST';
-
     try {
-      const res = await fetch(url, {
-        method: method,
-        headers: headers,
-        body: JSON.stringify(form),
-      });
-      const data = await res.json();
-
-      if (!res.ok) {
-        setError(data.message || 'Something went wrong.');
-        return;
-      }
+      const res = editingId
+        ? await api.put(`/students/${editingId}`, form)
+        : await api.post('/students', form);
+      const data = res.data;
 
       if (editingId) {
         setStudents(students.map((s) => (s.id === editingId ? data : s)));
@@ -93,13 +82,15 @@ useEffect(() => {
       }
       setForm(emptyForm);
       setEditingId(null);
-    } catch {
-      setError('Could not reach the server.');
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not reach the server.');
     }
   };
 
-  // UPDATE
+  // UPDATE (admin only)
   const handleEdit = (student) => {
+    if (!isAdmin) return;
+
     setForm({
       firstname: student.firstname,
       middlename: student.middlename || '',
@@ -121,6 +112,9 @@ useEffect(() => {
   };
 
   const goTo = (next) => {
+    // Normal users can only open the home and students pages
+    if (!isAdmin && (next === 'add' || next === 'manage')) return;
+
     if (next === 'add' && editingId) {
       setEditingId(null);
       setForm(emptyForm);
@@ -130,16 +124,17 @@ useEffect(() => {
     setPage(next);
   };
 
-  // DELETE
+  // DELETE (admin only)
   const handleDelete = async (id) => {
     setDeleteTarget(null);
+    if (!isAdmin) return;
 
     try {
-      await fetch(`${API_URL}/${id}`, { method: 'DELETE', headers });
+      await api.delete(`/students/${id}`);
       setStudents(students.filter((s) => s.id !== id));
       setMessage('Student deleted successfully.');
-    } catch {
-      setError('Could not delete the student.');
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not delete the student.');
     }
   };
 
@@ -150,25 +145,47 @@ useEffect(() => {
       .includes(q)
   );
 
+  // Account bar shown at the top of every student records page
+  const accountBar = (
+    <div className="account-bar">
+      <span className="account-avatar">{(user.name || '?')[0].toUpperCase()}</span>
+      <div className="account-info">
+        <span className="account-label">Signed in as</span>
+        <span className="account-name">{user.name}</span>
+        <span className="account-email">{user.email}</span>
+      </div>
+      <span className={`role-badge ${isAdmin ? 'admin' : 'user'}`}>
+        {isAdmin ? 'Admin · Full access' : 'User · Read-only'}
+      </span>
+    </div>
+  );
+
   if (page === 'home') {
     const latest = students[students.length - 1];
     const cards = [
       ['students', 'Students', 'Browse every record, search by name or course, and open a full profile.'],
-      ['add', 'Add student', 'Enroll a new student with their personal and course details.'],
-      ['manage', 'Manage students', 'Edit details or remove records when something changes.'],
+      ...(isAdmin
+        ? [
+            ['add', 'Add student', 'Enroll a new student with their personal and course details.'],
+            ['manage', 'Manage students', 'Edit details or remove records when something changes.'],
+          ]
+        : []),
     ];
 
     return (
       <div className="landing">
+        {accountBar}
+
         <header className="land-nav">
           <span className="land-brand">
             <span className="logo">V</span>
             <span>Student Records</span>
           </span>
           <nav className="land-links">
+            <button onClick={onBack}>← Account</button>
             <button onClick={() => goTo('students')}>Students</button>
-            <button onClick={() => goTo('add')}>Add student</button>
-            <button onClick={() => goTo('manage')}>Manage</button>
+            {isAdmin && <button onClick={() => goTo('add')}>Add student</button>}
+            {isAdmin && <button onClick={() => goTo('manage')}>Manage</button>}
           </nav>
         </header>
 
@@ -176,11 +193,15 @@ useEffect(() => {
           <div className="land-copy">
             <h1>Student records, kept in good order.</h1>
             <p className="land-lead">
-              Add new enrollments, find anyone in seconds, and keep every student's details up to date in one place.
+              {isAdmin
+                ? "Add new enrollments, find anyone in seconds, and keep every student's details up to date in one place."
+                : 'Browse student records and find anyone in seconds. You have read-only access.'}
             </p>
             <div className="land-cta">
               <button className="btn solid" onClick={() => goTo('students')}>View students</button>
-              <button className="btn" onClick={() => goTo('add')}>Add student</button>
+              {isAdmin && (
+                <button className="btn" onClick={() => goTo('add')}>Add student</button>
+              )}
             </div>
           </div>
 
@@ -230,6 +251,9 @@ useEffect(() => {
     manage: ['Manage students', 'Edit or delete records'],
   };
 
+  // Safety net: a normal user can never see the add or manage pages
+  const currentPage = !isAdmin && (page === 'add' || page === 'manage') ? 'students' : page;
+
   return (
     <div className="layout">
       <aside className="sidebar">
@@ -238,28 +262,43 @@ useEffect(() => {
           <span>Student Records</span>
         </button>
         <nav>
-          <button className={`nav-item ${page === 'students' ? 'active' : ''}`} onClick={() => goTo('students')}>
+          <button className="nav-item" onClick={onBack}>
+            ← Account
+          </button>
+          <button className={`nav-item ${currentPage === 'students' ? 'active' : ''}`} onClick={() => goTo('students')}>
             Students
           </button>
-          <button className={`nav-item ${page === 'add' ? 'active' : ''}`} onClick={() => goTo('add')}>
-            Add student
-          </button>
-          <button className={`nav-item ${page === 'manage' ? 'active' : ''}`} onClick={() => goTo('manage')}>
-            Manage students
-          </button>
+          {isAdmin && (
+            <button className={`nav-item ${currentPage === 'add' ? 'active' : ''}`} onClick={() => goTo('add')}>
+              Add student
+            </button>
+          )}
+          {isAdmin && (
+            <button className={`nav-item ${currentPage === 'manage' ? 'active' : ''}`} onClick={() => goTo('manage')}>
+              Manage students
+            </button>
+          )}
         </nav>
       </aside>
 
       <main className="content">
+        {accountBar}
+
         <header className="page-head">
-          <h1>{titles[page][0]}</h1>
-          <p>{titles[page][1]}</p>
+          <h1>{titles[currentPage][0]}</h1>
+          <p>{titles[currentPage][1]}</p>
         </header>
+
+        {!isAdmin && (
+          <div className="notice ok">
+            You are logged in as a user. You have read-only access to student records.
+          </div>
+        )}
 
         {message && <div className="notice ok">{message}</div>}
         {error && <div className="notice bad">{error}</div>}
 
-        {page === 'add' && (
+        {isAdmin && currentPage === 'add' && (
           <StudentForm
             form={form}
             editingId={editingId}
@@ -269,42 +308,42 @@ useEffect(() => {
           />
         )}
 
-        {page !== 'add' && (
+        {currentPage !== 'add' && (
           <div className="toolbar">
-  <div className="search-box">
-    <input
-      className="search"
-      type="search"
-      placeholder="Search by name, course, or contact"
-      value={search}
-      onChange={(e) => setSearch(e.target.value)}
-    />
-  </div>
+            <div className="search-box">
+              <input
+                className="search"
+                type="search"
+                placeholder="Search by name, course, or contact"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
 
-  {page === 'students' && (
-    <button
-      className="btn"
-      onClick={() => loadStudents(true)}
-      disabled={refreshing}
-    >
-      {refreshing ? 'Refreshing...' : 'Refresh'}
-    </button>
-  )}
+            {currentPage === 'students' && (
+              <button
+                className="btn"
+                onClick={() => loadStudents(true)}
+                disabled={refreshing}
+              >
+                {refreshing ? 'Refreshing...' : 'Refresh'}
+              </button>
+            )}
 
-  <span className="result-count">
-    Showing {filtered.length} of {students.length}
-  </span>
-</div>
+            <span className="result-count">
+              Showing {filtered.length} of {students.length}
+            </span>
+          </div>
         )}
 
-        {page !== 'add' && (loading ? (
+        {currentPage !== 'add' && (loading ? (
           <p>Loading...</p>
         ) : (
           <StudentList
             students={filtered}
             allStudents={students}
             onSelect={setProfile}
-            showActions={page === 'manage'}
+            showActions={isAdmin && currentPage === 'manage'}
             onEdit={handleEdit}
             onDelete={setDeleteTarget}
           />
@@ -336,15 +375,17 @@ useEffect(() => {
             </dl>
             <div className="profile-actions">
               <button className="btn" onClick={() => setProfile(null)}>Close</button>
-              <button className="btn solid" onClick={() => { setProfile(null); handleEdit(profile); }}>
-                Edit profile
-              </button>
+              {isAdmin && (
+                <button className="btn solid" onClick={() => { setProfile(null); handleEdit(profile); }}>
+                  Edit profile
+                </button>
+              )}
             </div>
           </div>
         </div>
       )}
 
-      {deleteTarget && (
+      {isAdmin && deleteTarget && (
         <div className="overlay" onClick={() => setDeleteTarget(null)}>
           <div className="dialog" onClick={(e) => e.stopPropagation()}>
             <h3>Delete this record?</h3>

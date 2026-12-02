@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import api from './api';
+import StudentApp from './StudentApp';
 import './App.css';
+import './account.css';
 
 export default function App() {
   const [mode, setMode] = useState('login');
@@ -11,6 +13,7 @@ export default function App() {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [showRecords, setShowRecords] = useState(false);
 
   const handleChange = (e) => {
     setForm({ ...form, [e.target.name]: e.target.value });
@@ -69,9 +72,15 @@ export default function App() {
     } finally {
       localStorage.removeItem('auth_token');
       setUser(null);
+      setShowRecords(false);
       setMode('login');
     }
   };
+
+  // Student records page (only after login)
+  if (user && showRecords) {
+    return <StudentApp user={user} onBack={() => setShowRecords(false)} />;
+  }
 
   if (user) {
     return (
@@ -87,8 +96,33 @@ export default function App() {
           <div className="user-info">
             <p><strong>Name:</strong> {user.name}</p>
             <p><strong>Email:</strong> {user.email}</p>
+            <p><strong>Role:</strong> {user.role}</p>
           </div>
-          <button className="btn solid" onClick={handleLogout}>Logout</button>
+
+          {user.role === 'admin' ? (
+            <div className="role-panel admin">
+              <h2>Admin Controls</h2>
+              <p>You can create, update, and delete student records.</p>
+            </div>
+          ) : (
+            <div className="role-panel user">
+              <p>You have read-only access to student records.</p>
+            </div>
+          )}
+
+          <div className="card-actions">
+            <button className="btn-records" onClick={() => setShowRecords(true)}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="16" rx="2" />
+                <path d="M3 10h18M9 4v16" />
+              </svg>
+              <span>Open Student Records</span>
+              <svg className="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M5 12h14M13 6l6 6-6 6" />
+              </svg>
+            </button>
+            <button className="btn" onClick={handleLogout}>Logout</button>
+          </div>
         </section>
       </main>
     );
