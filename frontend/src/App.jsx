@@ -1,8 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import api from './api';
 import StudentApp from './StudentApp';
 import './App.css';
 import './account.css';
+
+// Must match --flip-ms in App.css
+const FLIP_MS = 1000;
+// How many vertical strips the turning page is cut into so it can bend
+const SEGMENTS = 10;
 
 function BrandPanel() {
   return (
@@ -26,6 +31,10 @@ export default function App() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [showRecords, setShowRecords] = useState(false);
+  const [flip, setFlip] = useState('');     // '' | 'to-login' | 'to-register' while the page is turning
+  const [leafW, setLeafW] = useState(0);    // width of the turning page in px (for the bending strips)
+  const flipTimer = useRef(null);
+  const leafRef = useRef(null);
 
   const handleChange = (e) => {
     setForm({ ...form, [e.target.name]: e.target.value });
@@ -73,6 +82,7 @@ export default function App() {
     if (localStorage.getItem('auth_token')) {
       loadUser();
     }
+    return () => clearTimeout(flipTimer.current);
   }, []);
 
   const handleLogout = async () => {
@@ -137,9 +147,52 @@ export default function App() {
   }
 
   const switchMode = (key) => {
-    setMode(key);
+    // ignore the current side and clicks while a page is mid-turn
+    if (key === mode || flip) return;
+
     setError('');
     setMessage('');
+    setMode(key);
+
+    // phones / reduced-motion: no 3D turn, so nothing to lock
+    const noMotion = window.matchMedia(
+      '(max-width: 760px), (prefers-reduced-motion: reduce)'
+    ).matches;
+    if (noMotion) return;
+
+    setLeafW(leafRef.current ? leafRef.current.offsetWidth : 0);
+    setFlip(`to-${key}`);
+    flipTimer.current = setTimeout(() => setFlip(''), FLIP_MS);
+  };
+
+  // While turning, the page is rebuilt as a chain of thin strips, each hinged
+  // on the one before it, so the sheet can curl instead of staying rigid.
+  // (Strips are visual copies only: inert + hidden from screen readers.)
+  const curlStrips = (i = 0) => {
+    if (i >= SEGMENTS) return null;
+    const segW = leafW / SEGMENTS;
+    const faceW = segW + 0.75; // tiny overlap hides hairline seams between strips
+    return (
+      <div
+        className="seg"
+        key={i}
+        style={{ width: segW, left: i === 0 ? 0 : '100%' }}
+        aria-hidden="true"
+        inert=""
+      >
+        <div className="face face-front" style={{ width: faceW }}>
+          <div className="slice page page-right" style={{ width: leafW, transform: `translateX(${-i * segW}px)` }}>
+            {formPage('register')}
+          </div>
+        </div>
+        <div className="face face-back" style={{ width: faceW }}>
+          <div className="slice page page-left" style={{ width: leafW, transform: `translateX(${-(SEGMENTS - 1 - i) * segW}px)` }}>
+            {formPage('login')}
+          </div>
+        </div>
+        {curlStrips(i + 1)}
+      </div>
+    );
   };
 
   const formPage = (formMode) => {
@@ -252,13 +305,23 @@ export default function App() {
         ))}
       </div>
 
-      <div className="book" data-mode={mode}>
+      <div className="book" data-mode={mode} data-flip={flip}>
         <section className="page page-left base">{introPage('register')}</section>
         <section className="page page-right base">{introPage('login')}</section>
 
-        <div className="leaf" data-mode={mode}>
-          <div className="face face-front page page-right">{formPage('register')}</div>
-          <div className="face face-back page page-left">{formPage('login')}</div>
+        {/* shadows the turning page casts on the pages underneath */}
+        <span className="shade shade-left" aria-hidden="true" />
+        <span className="shade shade-right" aria-hidden="true" />
+
+        <div className="leaf-lift" ref={leafRef}>
+          <div className="leaf" data-mode={mode}>
+            {flip ? curlStrips() : (
+              <>
+                <div className="face face-front page page-right">{formPage('register')}</div>
+                <div className="face face-back page page-left">{formPage('login')}</div>
+              </>
+            )}
+          </div>
         </div>
       </div>
     </main>

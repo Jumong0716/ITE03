@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import api from './api';
 import StudentForm from './components/StudentForm';
 import StudentList from './components/StudentList';
@@ -17,6 +17,12 @@ const emptyForm = {
 
 const years = { 1: '1st', 2: '2nd', 3: '3rd', 4: '4th' };
 
+const PAGE_SIZE = 10;
+const DEFAULT_COURSES = ['BSIT', 'BSCS', 'BSIS', 'BSCE', 'BSED', 'BSBA', 'BSN', 'BSHM'];
+const PHONE_OK = /^(09\d{9}|\+639\d{9})$/;
+
+const fullNameOf = (s) => [s.firstname, s.middlename, s.lastname].filter(Boolean).join(' ');
+
 function App({ user, onBack }) {
   const isAdmin = user.role === 'admin';
 
@@ -32,6 +38,14 @@ function App({ user, onBack }) {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [profile, setProfile] = useState(null);
   const [selectedId, setSelectedId] = useState(null);
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [sort, setSort] = useState({ key: 'number', dir: 'asc' });
+  const [courseFilter, setCourseFilter] = useState('all');
+  const [yearFilter, setYearFilter] = useState('all');
+  const [pageNum, setPageNum] = useState(1);
+  const [formKey, setFormKey] = useState(0); // bump to reset + refocus the form after an add
 
   const loadStudents = (manual = false) => {
     setRefreshing(true);
@@ -56,36 +70,103 @@ function App({ user, onBack }) {
     loadStudents();
   }, []);
 
+  // success messages fade out on their own
+  useEffect(() => {
+    if (!message) return undefined;
+    const t = setTimeout(() => setMessage(''), 4500);
+    return () => clearTimeout(t);
+  }, [message]);
+
+  // Esc closes the profile card and the delete dialog
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === 'Escape') {
+        setProfile(null);
+        setDeleteTarget(null);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   const handleChange = (e) => {
-    setForm({ ...form, [e.target.name]: e.target.value });
+    const { name, value } = e.target;
+    setForm((f) => ({ ...f, [name]: value }));
+    setFieldErrors((errs) => {
+      if (!errs[name]) return errs;
+      const rest = { ...errs };
+      delete rest[name];
+      return rest;
+    });
   };
 
   // CREATE and UPDATE (admin only)
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!isAdmin) return;
+    if (!isAdmin || saving) return;
 
     setError('');
     setMessage('');
 
+    const clean = {
+      firstname: form.firstname.trim(),
+      middlename: form.middlename.trim(),
+      lastname: form.lastname.trim(),
+      contact_number: form.contact_number.replace(/[\s-]/g, ''),
+      course: form.course.trim().toUpperCase(),
+      year: form.year,
+    };
+
+    // quick checks before bothering the server
+    if (!PHONE_OK.test(clean.contact_number)) {
+      setFieldErrors({ contact_number: 'Use 11 digits starting with 09 (e.g. 09171234567).' });
+      setError('Please fix the highlighted fields.');
+      return;
+    }
+    const duplicate = students.find(
+      (s) =>
+        s.id !== editingId &&
+        s.firstname.toLowerCase() === clean.firstname.toLowerCase() &&
+        s.lastname.toLowerCase() === clean.lastname.toLowerCase() &&
+        s.contact_number === clean.contact_number
+    );
+    if (duplicate) {
+      setError(`${fullNameOf(duplicate)} with this contact number is already in the register.`);
+      return;
+    }
+
+    setFieldErrors({});
+    setSaving(true);
+
     try {
       const res = editingId
-        ? await api.put(`/students/${editingId}`, form)
-        : await api.post('/students', form);
+        ? await api.put(`/students/${editingId}`, clean)
+        : await api.post('/students', clean);
       const data = res.data;
 
       if (editingId) {
         setStudents(students.map((s) => (s.id === editingId ? data : s)));
-        setMessage('Student updated successfully.');
+        setMessage(`${fullNameOf(data)} was updated.`);
         setPage('manage');
       } else {
         setStudents([...students, data]);
-        setMessage('Student added successfully.');
+        setMessage(`${fullNameOf(data)} was added. You can enroll another student below.`);
+        setFormKey((k) => k + 1);
       }
       setForm(emptyForm);
       setEditingId(null);
     } catch (err) {
-      setError(err.response?.data?.message || 'Could not reach the server.');
+      const data = err.response?.data;
+      if (data?.errors) {
+        setFieldErrors(
+          Object.fromEntries(Object.entries(data.errors).map(([k, v]) => [k, v[0]]))
+        );
+        setError('Please fix the highlighted fields.');
+      } else {
+        setError(data?.message || 'Could not reach the server.');
+      }
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -104,13 +185,23 @@ function App({ user, onBack }) {
     setEditingId(student.id);
     setMessage('');
     setError('');
+    setFieldErrors({});
+    setFormKey((k) => k + 1);
     setPage('add');
   };
 
   const handleCancel = () => {
     setForm(emptyForm);
     setEditingId(null);
+    setFieldErrors({});
     setPage('manage');
+  };
+
+  const handleClear = () => {
+    setForm(emptyForm);
+    setFieldErrors({});
+    setError('');
+    setFormKey((k) => k + 1);
   };
 
   const goTo = (next) => {
@@ -120,6 +211,7 @@ function App({ user, onBack }) {
     if (next === 'add' && editingId) {
       setEditingId(null);
       setForm(emptyForm);
+      setFieldErrors({});
     }
     setMessage('');
     setError('');
@@ -127,16 +219,20 @@ function App({ user, onBack }) {
   };
 
   // DELETE (admin only)
-  const handleDelete = async (id) => {
-    setDeleteTarget(null);
-    if (!isAdmin) return;
+  const handleDelete = async (target) => {
+    if (!isAdmin || deleting) return;
+    setDeleting(true);
 
     try {
-      await api.delete(`/students/${id}`);
-      setStudents(students.filter((s) => s.id !== id));
-      setMessage('Student deleted successfully.');
+      await api.delete(`/students/${target.id}`);
+      setStudents(students.filter((s) => s.id !== target.id));
+      setMessage(`${fullNameOf(target)} was deleted.`);
+      setDeleteTarget(null);
     } catch (err) {
+      setDeleteTarget(null);
       setError(err.response?.data?.message || 'Could not delete the student.');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -146,6 +242,49 @@ function App({ user, onBack }) {
       .toLowerCase()
       .includes(q)
   );
+
+  // Manage page: extra filters, sorting and paging on top of the search
+  const existingCourses = useMemo(
+    () => [...new Set(students.map((s) => s.course))].sort(),
+    [students]
+  );
+  const courseSuggestions = useMemo(
+    () => [...new Set([...DEFAULT_COURSES, ...existingCourses])].sort(),
+    [existingCourses]
+  );
+  const yearCounts = students.reduce((acc, s) => ({ ...acc, [s.year]: (acc[s.year] || 0) + 1 }), {});
+
+  const managed = filtered
+    .filter((s) => courseFilter === 'all' || s.course === courseFilter)
+    .filter((s) => yearFilter === 'all' || String(s.year) === yearFilter);
+
+  const sortValue = {
+    number: (s) => students.findIndex((x) => x.id === s.id),
+    name: (s) => `${s.lastname} ${s.firstname}`.toLowerCase(),
+    contact: (s) => s.contact_number,
+    course: (s) => s.course.toLowerCase(),
+    year: (s) => Number(s.year),
+  }[sort.key];
+  const sorted = [...managed].sort((a, b) => {
+    const [x, y] = [sortValue(a), sortValue(b)];
+    const r = x < y ? -1 : x > y ? 1 : 0;
+    return sort.dir === 'asc' ? r : -r;
+  });
+  const lastPage = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
+  const safePage = Math.min(pageNum, lastPage);
+  const pageRows = sorted.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+  const hasFilters = q !== '' || courseFilter !== 'all' || yearFilter !== 'all';
+
+  const handleSort = (key) => {
+    setSort((s) => (s.key === key ? { key, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' }));
+    setPageNum(1);
+  };
+  const clearFilters = () => {
+    setSearch('');
+    setCourseFilter('all');
+    setYearFilter('all');
+    setPageNum(1);
+  };
 
   // Safety net: a normal user can never see the add or manage pages
   const currentPage = !isAdmin && (page === 'add' || page === 'manage') ? 'students' : page;
@@ -157,7 +296,7 @@ function App({ user, onBack }) {
       editingId ? 'Edit student' : 'Add student',
       editingId ? 'Update the details below' : 'Fill in the details',
     ],
-    manage: ['Manage students', 'Edit or delete records'],
+    manage: ['Manage students', `${students.length} records · edit or delete`],
   };
 
   const cards = [
@@ -243,11 +382,17 @@ function App({ user, onBack }) {
 
         {isAdmin && currentPage === 'add' && (
           <StudentForm
+            key={formKey}
             form={form}
             editingId={editingId}
+            original={students.find((s) => s.id === editingId)}
+            courses={courseSuggestions}
+            errors={fieldErrors}
+            saving={saving}
             onChange={handleChange}
             onSubmit={handleSubmit}
             onCancel={handleCancel}
+            onClear={handleClear}
           />
         )}
 
@@ -259,9 +404,21 @@ function App({ user, onBack }) {
                 type="search"
                 placeholder="Search by name, course, or contact"
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => { setSearch(e.target.value); setPageNum(1); }}
               />
             </div>
+
+            {currentPage === 'manage' && (
+              <select
+                className="filter-select"
+                value={courseFilter}
+                onChange={(e) => { setCourseFilter(e.target.value); setPageNum(1); }}
+                aria-label="Filter by course"
+              >
+                <option value="all">All courses</option>
+                {existingCourses.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+            )}
 
             {currentPage === 'students' && (
               <button
@@ -274,8 +431,28 @@ function App({ user, onBack }) {
             )}
 
             <span className="result-count">
-              Showing {filtered.length} of {students.length}
+              Showing {currentPage === 'manage' ? sorted.length : filtered.length} of {students.length}
             </span>
+          </div>
+        )}
+
+        {currentPage === 'manage' && (
+          <div className="chips" role="group" aria-label="Filter by year level">
+            {[['all', 'All years', students.length], ...Object.entries(years).map(([k, v]) => [k, `${v} year`, yearCounts[k] || 0])].map(
+              ([key, label, count]) => (
+                <button
+                  key={key}
+                  className={`chip ${yearFilter === key ? 'on' : ''}`}
+                  aria-pressed={yearFilter === key}
+                  onClick={() => { setYearFilter(key); setPageNum(1); }}
+                >
+                  {label} <span className="chip-count">{count}</span>
+                </button>
+              )
+            )}
+            {hasFilters && (
+              <button className="chip clear" onClick={clearFilters}>Clear filters</button>
+            )}
           </div>
         )}
 
@@ -297,12 +474,20 @@ function App({ user, onBack }) {
           <p>Loading...</p>
         ) : (
           <StudentList
-            students={filtered}
+            students={pageRows}
             allStudents={students}
             onSelect={setProfile}
             showActions
             onEdit={handleEdit}
             onDelete={setDeleteTarget}
+            sort={sort}
+            onSort={handleSort}
+            page={safePage}
+            pageSize={PAGE_SIZE}
+            total={sorted.length}
+            onPage={setPageNum}
+            hasFilters={hasFilters}
+            onClearFilters={clearFilters}
           />
         ))}
 
@@ -343,17 +528,17 @@ function App({ user, onBack }) {
       )}
 
       {isAdmin && deleteTarget && (
-        <div className="overlay" onClick={() => setDeleteTarget(null)}>
-          <div className="dialog" onClick={(e) => e.stopPropagation()}>
-            <h3>Delete this record?</h3>
+        <div className="overlay" onClick={() => !deleting && setDeleteTarget(null)}>
+          <div className="dialog" role="alertdialog" aria-modal="true" aria-labelledby="del-title" onClick={(e) => e.stopPropagation()}>
+            <h3 id="del-title">Delete this record?</h3>
             <p>
               <strong>{deleteTarget.firstname} {deleteTarget.lastname}</strong> will be
               permanently removed from the database. This cannot be undone.
             </p>
             <div className="dialog-actions">
-              <button className="btn" onClick={() => setDeleteTarget(null)}>Cancel</button>
-              <button className="btn red-solid" onClick={() => handleDelete(deleteTarget.id)}>
-                Delete record
+              <button className="btn" onClick={() => setDeleteTarget(null)} disabled={deleting} autoFocus>Cancel</button>
+              <button className="btn red-solid" onClick={() => handleDelete(deleteTarget)} disabled={deleting}>
+                {deleting ? 'Deleting...' : 'Delete record'}
               </button>
             </div>
           </div>
