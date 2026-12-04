@@ -1,6 +1,8 @@
+import './StudentCards.css';
+
 const years = { 1: '1st', 2: '2nd', 3: '3rd', 4: '4th' };
 
-function StudentBrowser({ students, allStudents, selectedId, onSelect, isAdmin, onEdit, onDelete }) {
+function StudentBrowser({ students, allStudents, isAdmin, onEdit, onDelete }) {
   if (students.length === 0) {
     return (
       <div className="block">
@@ -9,55 +11,42 @@ function StudentBrowser({ students, allStudents, selectedId, onSelect, isAdmin, 
     );
   }
 
-  const selected = students.find((s) => s.id === selectedId) || students[0];
-  const number = allStudents.findIndex((s) => s.id === selected.id) + 1;
-  const fullName = [selected.firstname, selected.middlename, selected.lastname]
-    .filter(Boolean)
-    .join(' ');
-
   return (
-    <div className="browser">
-      <div className="browser-list" role="listbox" aria-label="Students">
-        {students.map((s) => (
-          <button
-            key={s.id}
-            role="option"
-            aria-selected={s.id === selected.id}
-            className={`browser-item ${s.id === selected.id ? 'sel' : ''}`}
-            onClick={() => onSelect(s.id)}
-          >
-            <span className="mini-avatar">
-              {(s.firstname[0] + s.lastname[0]).toUpperCase()}
-            </span>
-            <span className="bi-text">
-              <strong>{s.lastname}, {s.firstname}</strong>
-              <span>{s.course} · {years[s.year]} year</span>
-            </span>
-          </button>
-        ))}
-      </div>
+    <div className="cards-grid">
+      {students.map((s) => {
+        const number = allStudents.findIndex((x) => x.id === s.id) + 1;
+        const fullName = [s.firstname, s.middlename, s.lastname].filter(Boolean).join(' ');
+        const initials = (s.firstname[0] + s.lastname[0]).toUpperCase();
 
-      <section className="detail">
-        <div className="detail-eyebrow">Student record · #{number}</div>
-        <h2>{fullName}</h2>
-        <p className="detail-sub">{selected.course} · {years[selected.year]} year</p>
+        return (
+          <article className="student-card" key={s.id}>
+            <div className="sc-head">
+              <span className="sc-avatar">{initials}</span>
+              <div className="sc-title">
+                <div className="sc-num">Student #{number}</div>
+                <h3 className="sc-name">{fullName}</h3>
+              </div>
+            </div>
 
-        <dl className="detail-grid">
-          <div><dt>First name</dt><dd>{selected.firstname}</dd></div>
-          <div><dt>Middle name</dt><dd>{selected.middlename || '—'}</dd></div>
-          <div><dt>Last name</dt><dd>{selected.lastname}</dd></div>
-          <div><dt>Contact number</dt><dd>{selected.contact_number}</dd></div>
-          <div><dt>Course</dt><dd>{selected.course}</dd></div>
-          <div><dt>Year level</dt><dd>{years[selected.year]} year</dd></div>
-        </dl>
+            <div className="sc-badges">
+              <span className="badge">{s.course}</span>
+              <span className="badge neutral">{years[s.year]} year</span>
+            </div>
 
-        {isAdmin && (
-          <div className="detail-actions">
-            <button className="btn solid" onClick={() => onEdit(selected)}>Edit record</button>
-            <button className="btn" onClick={() => onDelete(selected)}>Delete</button>
-          </div>
-        )}
-      </section>
+            <dl className="sc-contact">
+              <dt>Contact number</dt>
+              <dd>{s.contact_number}</dd>
+            </dl>
+
+            {isAdmin && (
+              <div className="sc-actions">
+                <button className="act edit" onClick={() => onEdit(s)}>Edit</button>
+                <button className="act delete" onClick={() => onDelete(s)}>Delete</button>
+              </div>
+            )}
+          </article>
+        );
+      })}
     </div>
   );
 }

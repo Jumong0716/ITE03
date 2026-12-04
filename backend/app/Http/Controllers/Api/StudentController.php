@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Events\StudentRecordChanged;
 use App\Http\Controllers\Controller;
 use App\Models\Student;
 use Illuminate\Http\Request;
@@ -24,7 +25,11 @@ class StudentController extends Controller
             'year'           => 'required',
         ]);
 
-        return Student::create($validated);
+        $student = Student::create($validated);
+
+        event(new StudentRecordChanged($student->id, 'created'));
+
+        return $student;
     }
 
     public function show(Student $student)
@@ -44,12 +49,19 @@ class StudentController extends Controller
         ]);
 
         $student->update($validated);
+
+        event(new StudentRecordChanged($student->id, 'updated'));
+
         return $student;
     }
 
     public function destroy(Student $student)
     {
+        $studentId = $student->id;
         $student->delete();
+
+        event(new StudentRecordChanged($studentId, 'deleted'));
+
         return response()->json(['message' => 'Student deleted successfully']);
     }
 }

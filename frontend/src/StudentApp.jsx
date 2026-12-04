@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import api from './api';
+import echo from './lib/echo';
 import StudentForm from './components/StudentForm';
 import StudentList from './components/StudentList';
 import StudentBrowser from './components/StudentBrowser';
@@ -37,7 +38,6 @@ function App({ user, onBack }) {
   const [search, setSearch] = useState('');
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [profile, setProfile] = useState(null);
-  const [selectedId, setSelectedId] = useState(null);
   const [fieldErrors, setFieldErrors] = useState({});
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -46,6 +46,17 @@ function App({ user, onBack }) {
   const [yearFilter, setYearFilter] = useState('all');
   const [pageNum, setPageNum] = useState(1);
   const [formKey, setFormKey] = useState(0); // bump to reset + refocus the form after an add
+
+  // How the Students page shows the records: 'cards' or 'table' (remembered)
+  const [studentsView, setStudentsView] = useState(() =>
+    localStorage.getItem('students_view') === 'table' ? 'table' : 'cards'
+  );
+
+  const changeView = (view) => {
+    setStudentsView(view);
+    setPageNum(1);
+    localStorage.setItem('students_view', view);
+  };
 
   const loadStudents = (manual = false) => {
     setRefreshing(true);
@@ -68,6 +79,22 @@ function App({ user, onBack }) {
 
   useEffect(() => {
     loadStudents();
+  }, []);
+
+  // WebSocket: listen for student record changes and reload the latest list
+  useEffect(() => {
+    const channel = echo.private('student-records');
+
+    channel.listen('.student.record.changed', (event) => {
+      console.log('Student record event received:', event);
+
+      // Reload the latest records from the existing API.
+      loadStudents();
+    });
+
+    return () => {
+      echo.leave('student-records');
+    };
   }, []);
 
   // success messages fade out on their own
@@ -236,6 +263,9 @@ function App({ user, onBack }) {
     }
   };
 
+  // Safety net: a normal user can never see the add or manage pages
+  const currentPage = !isAdmin && (page === 'add' || page === 'manage') ? 'students' : page;
+
   const q = search.trim().toLowerCase();
   const filtered = students.filter((s) =>
     `${s.firstname} ${s.middlename || ''} ${s.lastname} ${s.course} ${s.contact_number} ${s.year}`
@@ -243,7 +273,7 @@ function App({ user, onBack }) {
       .includes(q)
   );
 
-  // Manage page: extra filters, sorting and paging on top of the search
+  // Extra filters, sorting and paging (used by the Manage table and the Students table view)
   const existingCourses = useMemo(
     () => [...new Set(students.map((s) => s.course))].sort(),
     [students]
@@ -258,6 +288,9 @@ function App({ user, onBack }) {
     .filter((s) => courseFilter === 'all' || s.course === courseFilter)
     .filter((s) => yearFilter === 'all' || String(s.year) === yearFilter);
 
+  // Manage uses the course/year filters; the Students page only uses the search box
+  const tableSource = currentPage === 'manage' ? managed : filtered;
+
   const sortValue = {
     number: (s) => students.findIndex((x) => x.id === s.id),
     name: (s) => `${s.lastname} ${s.firstname}`.toLowerCase(),
@@ -265,7 +298,7 @@ function App({ user, onBack }) {
     course: (s) => s.course.toLowerCase(),
     year: (s) => Number(s.year),
   }[sort.key];
-  const sorted = [...managed].sort((a, b) => {
+  const sorted = [...tableSource].sort((a, b) => {
     const [x, y] = [sortValue(a), sortValue(b)];
     const r = x < y ? -1 : x > y ? 1 : 0;
     return sort.dir === 'asc' ? r : -r;
@@ -273,7 +306,9 @@ function App({ user, onBack }) {
   const lastPage = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
   const safePage = Math.min(pageNum, lastPage);
   const pageRows = sorted.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
-  const hasFilters = q !== '' || courseFilter !== 'all' || yearFilter !== 'all';
+  const hasFilters =
+    q !== '' ||
+    (currentPage === 'manage' && (courseFilter !== 'all' || yearFilter !== 'all'));
 
   const handleSort = (key) => {
     setSort((s) => (s.key === key ? { key, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' }));
@@ -285,9 +320,6 @@ function App({ user, onBack }) {
     setYearFilter('all');
     setPageNum(1);
   };
-
-  // Safety net: a normal user can never see the add or manage pages
-  const currentPage = !isAdmin && (page === 'add' || page === 'manage') ? 'students' : page;
 
   const titles = {
     home: ['Register', `${students.length} students enrolled`],
@@ -421,6 +453,27 @@ function App({ user, onBack }) {
             )}
 
             {currentPage === 'students' && (
+              <div className="view-toggle" role="group" aria-label="Choose how students are shown">
+                <button
+                  type="button"
+                  className={`vt ${studentsView === 'cards' ? 'on' : ''}`}
+                  aria-pressed={studentsView === 'cards'}
+                  onClick={() => changeView('cards')}
+                >
+                  Cards
+                </button>
+                <button
+                  type="button"
+                  className={`vt ${studentsView === 'table' ? 'on' : ''}`}
+                  aria-pressed={studentsView === 'table'}
+                  onClick={() => changeView('table')}
+                >
+                  Table
+                </button>
+              </div>
+            )}
+
+            {currentPage === 'students' && (
               <button
                 className="btn"
                 onClick={() => loadStudents(true)}
@@ -458,15 +511,30 @@ function App({ user, onBack }) {
 
         {currentPage === 'students' && (loading ? (
           <p>Loading...</p>
-        ) : (
+        ) : studentsView === 'cards' ? (
           <StudentBrowser
             students={filtered}
             allStudents={students}
-            selectedId={selectedId}
-            onSelect={setSelectedId}
             isAdmin={isAdmin}
             onEdit={handleEdit}
             onDelete={setDeleteTarget}
+          />
+        ) : (
+          <StudentList
+            students={pageRows}
+            allStudents={students}
+            onSelect={setProfile}
+            showActions={isAdmin}
+            onEdit={handleEdit}
+            onDelete={setDeleteTarget}
+            sort={sort}
+            onSort={handleSort}
+            page={safePage}
+            pageSize={PAGE_SIZE}
+            total={sorted.length}
+            onPage={setPageNum}
+            hasFilters={hasFilters}
+            onClearFilters={clearFilters}
           />
         ))}
 
