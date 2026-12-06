@@ -1,0 +1,370 @@
+/* ===== Closed book intro =====
+   Timeline (all from the click):
+     0 - 1000ms     cover swings open around the spine
+     800 - ~2200ms  pages flip one after another
+     2350ms         scene fades out, revealing the login book
+   If you change any timing here, update LEAVE_AT / LEAVE_MS in BookCover.jsx. */
+
+.cv-stage {
+  --open-ms: 1000ms;
+  --sheet-ms: 650ms;
+  --sheet-start: 800ms;
+  --stagger: 190ms;
+  --ease: cubic-bezier(0.45, 0.05, 0.55, 0.95);
+
+  /* sizes follow the page width; fonts scale with it (16px at 460px) */
+  --pw: min(460px, calc((100vw - 40px) / 2));
+  --ph: calc(var(--pw) * 1.3043);
+  --spine: var(--pw);                      /* x position of the spine inside .cv-book */
+  --shift: calc(var(--pw) / -2);           /* closed book is slid left so it sits centred */
+  --ov: 0.4em;                             /* how far the cover overhangs the pages */
+
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  font-size: calc(var(--pw) * 0.03478);
+  background:
+    radial-gradient(ellipse at 50% 45%, rgba(255, 210, 130, 0.2), transparent 60%),
+    linear-gradient(rgba(14, 8, 12, 0.4), rgba(14, 8, 12, 0.62)),
+    url('/bg.jpg') center / cover no-repeat,
+    var(--night, #1b1217);
+}
+.cv-stage[data-phase='leaving'] {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 600ms ease;
+}
+
+/* Lined up with the real login book (set from BookCover.jsx) */
+.cv-aligned {
+  --pw: calc(var(--bw) / 2);
+  --ph: var(--bh);
+  --ov: 11px;                              /* = the login book's border + padding */
+  display: block;
+}
+.cv-aligned .cv-book {
+  position: absolute;
+  left: var(--bx);
+  top: var(--by);
+  width: var(--bw);
+  height: var(--bh);
+  transform: translate(var(--shift), var(--dy));
+}
+.cv-aligned:not([data-phase='closed']) .cv-book { transform: translate(0, 0); }
+
+.cv-book {
+  position: relative;
+  width: calc(var(--pw) * 2);
+  height: var(--ph);
+  perspective: 2600px;
+  transform: translateX(var(--shift));
+  transition: transform var(--open-ms) var(--ease);
+}
+.cv-stage:not([data-phase='closed']) .cv-book { transform: translateX(0); }
+
+/* ---- leather ---- */
+.cv-leather {
+  background:
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .08  0 0 0 0 .04  0 0 0 0 .02  0 0 0 .6 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"),
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='600' height='600'><filter id='m'><feTurbulence type='fractalNoise' baseFrequency='.012' numOctaves='4' seed='7' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .02  0 0 0 0 .01  0 0 0 0 0  0 0 0 1.1 -.25'/></filter><rect width='100%' height='100%' filter='url(%23m)'/></svg>"),
+    radial-gradient(ellipse at 30% 18%, #7a4f2f 0%, #4d2f19 55%, #33200f 100%);
+}
+
+/* ---- the parts of the book ---- */
+.cv-board,
+.cv-frame,
+.cv-block,
+.cv-sheet,
+.cv-cover { position: absolute; }
+
+/* the crimson frame of the login book (aligned mode only) */
+.cv-frame {
+  display: none;
+  left: calc(var(--ov) * -1);
+  top: calc(var(--ov) * -1);
+  width: calc(100% + var(--ov) * 2);
+  height: calc(100% + var(--ov) * 2);
+  z-index: 0;
+  opacity: 0;
+  border: 1px solid var(--gold, #b38b2e);
+  border-radius: 4px;
+  background: var(--crimson-deep, #450c17);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+}
+.cv-aligned .cv-frame { display: block; }
+.cv-aligned .cv-board { display: none; }
+.cv-stage:not([data-phase='closed']) .cv-frame { animation: cv-frame-in var(--open-ms) linear both; }
+@keyframes cv-frame-in { 0% { opacity: 0; } 25%, 100% { opacity: 1; } }
+
+/* back board, only visible once the pages are open */
+.cv-board {
+  left: var(--spine);
+  top: calc(var(--ov) * -1);
+  width: calc(var(--pw) + var(--ov));
+  height: calc(var(--ph) + var(--ov) * 2);
+  z-index: 0;
+  border-radius: 0 4px 4px 0;
+  background: #2a180c;
+  box-shadow: 0 30px 60px rgba(0, 0, 0, 0.55);
+}
+
+.cv-block { top: 0; width: var(--pw); height: var(--ph); z-index: 2; }
+.cv-block-right {
+  left: var(--spine);
+  background: linear-gradient(to left, #f2e9d2 0%, #faf6ec 88%, #e4d9bd 100%);
+  box-shadow: 1px 1px 0 #d9ccb0, 2px 2px 0 #c9ba96, 3px 3px 0 #d9ccb0;
+}
+.cv-block::before,
+.cv-slice::before {            /* faint ruled lines so the pages read as pages */
+  content: '';
+  position: absolute;
+  inset: 12% 12% 10%;
+  background: repeating-linear-gradient(to bottom, transparent 0 1.55em, rgba(110, 85, 45, 0.16) 1.55em calc(1.55em + 1px));
+}
+.cv-aligned .cv-block { box-shadow: none; }
+.cv-block-left {
+  left: calc(var(--spine) - var(--pw));
+  opacity: 0;
+  background: linear-gradient(to right, #f2e9d2 0%, #faf6ec 88%, #e4d9bd 100%);
+  box-shadow: -1px 1px 0 #d9ccb0, -2px 2px 0 #c9ba96, -3px 3px 0 #d9ccb0;
+}
+
+/* ---- flipping pages ---- */
+.cv-sheet {
+  left: var(--spine);
+  top: 0;
+  width: var(--pw);
+  height: var(--ph);
+  z-index: var(--z0);
+  transform-origin: left center;
+  transform-style: preserve-3d;
+}
+
+.cv-face {
+  position: absolute;
+  inset: 0;
+  display: block;
+  overflow: hidden;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+}
+
+/* Each page = a chain of 8 strips (see Strips in BookCover.jsx), every strip hinged on the
+   one before it. Keep the 8 and 0.125 (= 1/8) in step with SEGS in the JSX. */
+.cv-seg {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: calc(var(--pw) / 8);
+  transform-origin: left center;
+  transform-style: preserve-3d;
+}
+.cv-seg > .cv-face {
+  inset: auto;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: calc(var(--pw) / 8 + 0.75px);   /* tiny overlap hides hairline seams */
+}
+.cv-seg > .cv-sb { transform: rotateY(180deg); }
+.cv-slice { position: absolute; top: 0; left: 0; width: var(--pw); height: 100%; }
+.cv-slice-front {
+  transform: translateX(calc(var(--pw) * -0.125 * var(--k)));
+  background: linear-gradient(to left, #f2e9d2 0%, #faf6ec 88%, #e4d9bd 100%);
+}
+.cv-slice-back {
+  transform: translateX(calc(var(--pw) * -0.125 * var(--kb)));
+  background: linear-gradient(to right, #f2e9d2 0%, #faf6ec 88%, #e4d9bd 100%);
+}
+.cv-seg > .cv-face::after {    /* flat shading while the page turns */
+  content: '';
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: rgba(40, 20, 5, 0.5);
+}
+
+/* ---- the cover (front = the artwork, inside = what you see once it is open) ---- */
+.cv-cover {
+  left: var(--spine);
+  top: calc(var(--ov) * -1);
+  width: calc(var(--pw) + var(--ov));
+  height: calc(var(--ph) + var(--ov) * 2);
+  z-index: 30;
+  transform-origin: left center;
+  transform-style: preserve-3d;
+  transition: transform 0.35s ease;
+}
+.cv-stage[data-phase='closed'] .cv-cover:hover { transform: rotateY(-9deg); }
+
+.cv-front {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2.4em 2em 2.2em;
+  border: 0;
+  border-radius: 3px 8px 8px 3px;
+  color: inherit;
+  text-align: center;
+  cursor: pointer;
+  /* page edges + back board give the closed book some thickness */
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, 0.5),
+    inset 0 0 60px rgba(0, 0, 0, 0.45),
+    inset 10px 0 14px -8px rgba(0, 0, 0, 0.7),
+    4px 5px 0 #eadfc6, 5px 6px 0 #b9a77e,
+    9px 11px 0 #1d1008,
+    0 34px 60px rgba(0, 0, 0, 0.6);
+}
+.cv-front:focus-visible { outline: 2px solid var(--gold-soft, #d9bf7a); outline-offset: 6px; }
+.cv-front::before {            /* embossed gold frame */
+  content: '';
+  position: absolute;
+  inset: 0.9em;
+  border: 1px solid rgba(217, 191, 122, 0.55);
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 4px transparent, 0 0 0 1px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+
+.cv-inside {
+  transform: rotateY(180deg);
+  border-radius: 8px 3px 3px 8px;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.5), inset 0 0 60px rgba(0, 0, 0, 0.5);
+}
+.cv-aligned .cv-inside {
+  background: var(--crimson-deep, #450c17);
+  border: 1px solid var(--gold, #b38b2e);
+  border-right: 0;
+  border-radius: 4px 0 0 4px;
+  box-shadow: none;
+}
+.cv-aligned .cv-inside::before { display: none; }
+.cv-inside::before {           /* endpaper */
+  content: '';
+  position: absolute;
+  inset: 0.6em 0.6em 0.6em 0.6em;
+  border: 1px solid rgba(217, 191, 122, 0.4);
+  background: linear-gradient(to right, #2c1a0d, #3b2512 70%, #2a180c);
+}
+
+/* ---- gold lettering ---- */
+.cv-gold {
+  background: linear-gradient(180deg, #fff6d2 0%, #ebd085 32%, #a67b25 58%, #f3dd9c 82%, #c8a247 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+  filter: drop-shadow(0 2px 1px rgba(0, 0, 0, 0.65)) drop-shadow(0 0 8px rgba(255, 220, 130, 0.25));
+}
+.cv-front > span { position: relative; display: block; font-family: var(--display, 'MedievalSharp', Georgia, serif); }
+.cv-kicker { font-size: 0.82em; letter-spacing: 0.24em; text-transform: uppercase; }
+.cv-school { margin-top: 0.1em; font-size: 4.6em; line-height: 1; letter-spacing: 0.02em; }
+.cv-crest { width: 12.6em; height: auto; flex: none; filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.55)); }
+
+.cv-title { width: 100%; }
+.cv-big { font-size: 2.9em; line-height: 1; letter-spacing: 0.1em; text-transform: uppercase; }
+.cv-mid {
+  display: flex;
+  align-items: center;
+  gap: 0.8em;
+  margin: 0.45em 0.2em;
+  font-size: 1.05em;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+}
+.cv-mid i { flex: 1; height: 2px; background: linear-gradient(to right, transparent, #d9bf7a 30%, #d9bf7a 70%, transparent); }
+.cv-mid span { display: block; }
+
+/* ---- prompt ---- */
+.cv-hint {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(50% + var(--ph) / 2 + 34px);
+  text-align: center;
+  margin: 0;
+  font-family: var(--display, 'MedievalSharp', Georgia, serif);
+  font-size: 22px;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: var(--gold-soft, #d9bf7a);
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.8), 0 0 18px rgba(255, 210, 130, 0.35);
+  animation: cv-pulse 2.2s ease-in-out infinite;
+  transition: opacity 0.35s ease;
+}
+.cv-hint::before, .cv-hint::after { content: '\2726'; margin: 0 0.7em; font-size: 0.7em; vertical-align: 0.12em; }
+.cv-stage:not([data-phase='closed']) .cv-hint { opacity: 0; animation: none; }
+
+@keyframes cv-pulse {
+  0%, 100% { opacity: 0.55; }
+  50%      { opacity: 1; }
+}
+
+/* ===== The animation (starts when data-phase leaves "closed") ===== */
+.cv-stage:not([data-phase='closed']) .cv-cover {
+  animation: cv-cover-open var(--open-ms) var(--ease) both;
+  transition: none;
+}
+.cv-stage:not([data-phase='closed']) .cv-block-left {
+  animation: cv-fade-in var(--open-ms) linear both;
+}
+.cv-stage:not([data-phase='closed']) .cv-sheet {
+  animation: cv-sheet-flip var(--sheet-ms) linear calc(var(--sheet-start) + var(--i) * var(--stagger)) both;
+}
+/* every strip swings a few degrees extra, so the free edge lags going up and flops over coming down */
+.cv-stage:not([data-phase='closed']) .cv-seg {
+  animation: cv-seg-bend var(--sheet-ms) ease-in-out calc(var(--sheet-start) + var(--i) * var(--stagger)) both;
+}
+.cv-stage:not([data-phase='closed']) .cv-seg > .cv-sf::after {
+  animation: cv-shade-away var(--sheet-ms) linear calc(var(--sheet-start) + var(--i) * var(--stagger)) both;
+}
+.cv-stage:not([data-phase='closed']) .cv-seg > .cv-sb::after {
+  animation: cv-shade-reveal var(--sheet-ms) linear calc(var(--sheet-start) + var(--i) * var(--stagger)) both;
+}
+
+/* The cover goes over the pages while it opens, then lies underneath them */
+@keyframes cv-cover-open {
+  0%      { z-index: 30; }
+  49.9%   { z-index: 30; }
+  50%     { z-index: 1; }
+  100%    { z-index: 1; transform: rotateY(-180deg); }
+}
+
+/* A page rises toward you as it passes the vertical, then settles on the left stack */
+@keyframes cv-sheet-flip {
+  0%      { transform: rotateY(0deg); z-index: var(--z0); animation-timing-function: cubic-bezier(0.4, 0, 0.8, 0.6); }
+  49.9%   { z-index: var(--z0); }
+  50%     { transform: translateZ(34px) rotateY(-90deg); z-index: var(--z1); animation-timing-function: cubic-bezier(0.2, 0.4, 0.6, 1); }
+  100%    { transform: rotateY(-180deg); z-index: var(--z1); }
+}
+@keyframes cv-seg-bend {
+  0%   { transform: rotateY(0deg); }
+  32%  { transform: rotateY(6deg); }
+  68%  { transform: rotateY(-4deg); }
+  100% { transform: rotateY(0deg); }
+}
+@keyframes cv-shade-away   { 0% { opacity: 0; } 50% { opacity: 0.5; } 100% { opacity: 0.5; } }
+@keyframes cv-shade-reveal { 0% { opacity: 0.5; } 50% { opacity: 0.5; } 100% { opacity: 0; } }
+@keyframes cv-fade-in      { 0%, 60% { opacity: 0; } 100% { opacity: 1; } }
+
+/* ===== Phones: one page wide, the cover and pages fly off to the left ===== */
+@media (max-width: 760px) {
+  .cv-stage {
+    --pw: min(calc(100vw - 72px), 340px);
+    --spine: 0px;
+    --shift: 0px;
+  }
+  .cv-book { width: var(--pw); }
+  .cv-hint { font-size: 18px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cv-book { transition: none; }
+  .cv-hint, .cv-cover, .cv-block-left, .cv-frame, .cv-sheet, .cv-seg, .cv-seg > .cv-face::after { animation: none !important; }
+  .cv-stage[data-phase='leaving'] { transition-duration: 250ms; }
+}

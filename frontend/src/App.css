@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=MedievalSharp&family=Inter:wght@400;500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=IM+Fell+English:ital@0;1&family=MedievalSharp&family=Inter:wght@400;500;600&display=swap');
 
 * { box-sizing: border-box; }
 
@@ -22,6 +22,8 @@
   --radius: 2px;
   --radius-sm: 2px;
   --display: 'MedievalSharp', 'Palatino Linotype', Georgia, serif;
+  --caps: 'Cinzel', 'Palatino Linotype', Georgia, serif;          /* labels, buttons */
+  --quill: 'IM Fell English', 'Palatino Linotype', Georgia, serif; /* handwriting-style body text */
   font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
   color: var(--ink);
   background: var(--parchment);
@@ -117,12 +119,6 @@ select option { color: var(--ink); }
   box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
 }
 .auth-form { width: 100%; }
-.auth-tabs { display: grid; grid-template-columns: 1fr 1fr; width: min(100%, 360px); margin: 0; border: 1px solid var(--crimson); border-radius: var(--radius); overflow: hidden; }
-.auth-tab { padding: 12px 10px; border: 0; border-radius: 0; background: var(--surface); color: var(--crimson); font-size: 15px; font-weight: 600; letter-spacing: 0.4px; transition: background 0.15s, color 0.15s; }
-.auth-tab + .auth-tab { border-left: 1px solid var(--crimson); }
-.auth-tab:hover:not(.active) { background: #f8ecee; }
-.auth-tab.active { background: var(--crimson); color: #fff; }
-.auth-tab:focus-visible { outline: 2px solid var(--gold); outline-offset: -4px; }
 
 .auth-form h1 { margin: 0 0 4px; font-size: 38px; line-height: 1.1; color: var(--ink); }
 .auth-form .lead { margin: 0; font-size: 14px; color: var(--muted); }
@@ -174,13 +170,15 @@ button.link:hover { text-decoration: underline; }
 }
 
 /* ===== Open book: two pages and one turning leaf ===== */
-.auth-screen > .auth-tabs { box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); }
+
+.book-wrap { position: relative; width: min(calc(100% - 72px), 940px); }
 
 .book {
   position: relative;
+  z-index: 1;
   display: grid;
   grid-template-columns: 1fr 1fr;
-  width: min(100%, 940px);
+  width: 100%;
   min-height: 620px;
   padding: 10px;
   perspective: 2600px;
@@ -344,3 +342,136 @@ button.link:hover { text-decoration: underline; }
   .leaf[data-mode='login'] .face-front,
   .leaf[data-mode='register'] .face-back { display: none; }
 }
+
+/* ===== Bookmarks: ribbons tucked into the right edge of the book ===== */
+.bookmarks {
+  position: absolute;
+  z-index: 0;                 /* behind the book, so the ribbons look pushed between the pages */
+  top: 64px;
+  right: -46px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.bookmark {
+  position: relative;
+  width: 64px;                /* 18px of it hides under the book edge */
+  height: 128px;
+  padding: 0 6px 0 22px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-family: var(--display);
+  font-size: 17px;
+  letter-spacing: 1.5px;
+  transition: transform 0.25s ease, filter 0.25s ease;
+  filter: drop-shadow(3px 4px 5px rgba(0, 0, 0, 0.45));
+}
+.bookmark::before {           /* the ribbon itself, with a swallow-tail end */
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(to right, #8a6a22, #d9bf7a 55%, #b38b2e);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 15px) 50%, 100% 100%, 0 100%);
+}
+.bookmark > span {
+  display: block;
+  height: 100%;
+  writing-mode: vertical-rl;
+  text-align: center;
+  line-height: 40px;
+  padding-right: 6px;
+  white-space: nowrap;
+}
+.bookmark:hover { transform: translateX(6px); }
+.bookmark.active { transform: translateX(14px); color: var(--gold-soft); }
+.bookmark.active::before { background: linear-gradient(to right, var(--crimson-deep), var(--crimson) 55%, var(--crimson-dark)); }
+.bookmark:focus-visible { outline: 2px solid var(--gold-soft); outline-offset: 2px; }
+
+@media (max-width: 760px) {
+  .book-wrap { width: 100%; margin-top: 34px; }
+  /* phones: ribbons peek out of the top edge instead */
+  .bookmarks { top: auto; right: 16px; bottom: calc(100% - 12px); flex-direction: row; gap: 8px; }
+  .bookmark { width: 104px; height: 52px; padding: 0 8px 14px; font-size: 15px; filter: drop-shadow(0 -2px 4px rgba(0, 0, 0, 0.4)); }
+  .bookmark::before { clip-path: none; border-radius: 6px 6px 0 0; background: linear-gradient(to bottom, #d9bf7a, #8a6a22); }
+  .bookmark > span { writing-mode: horizontal-tb; line-height: 38px; padding: 0; }
+  .bookmark:hover { transform: translateY(-4px); }
+  .bookmark.active { transform: translateY(-8px); }
+  .bookmark.active::before { background: linear-gradient(to bottom, var(--crimson), var(--crimson-deep)); }
+}
+
+
+/* ===== Parchment forms: quill-and-ink look ===== */
+.book .auth-form h1 { font-size: 40px; color: #2b1a10; text-shadow: 0 1px 0 rgba(255, 255, 255, 0.6); }
+.book .auth-form .lead { font-family: var(--quill); font-style: italic; font-size: 17px; color: #6b5a44; }
+
+.orn { display: flex; align-items: center; gap: 10px; margin: 8px 0 14px; color: var(--gold); }
+.orn i { flex: 1; height: 1px; background: linear-gradient(to right, var(--gold), transparent); }
+.orn i:first-child { background: linear-gradient(to left, var(--gold), transparent); max-width: 18px; }
+.orn b { font-size: 12px; font-weight: 400; }
+
+.book .auth-form form { gap: 16px; margin-top: 18px; }
+.field { display: grid; gap: 6px; }
+.field > span {
+  font-family: var(--caps);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--crimson);
+}
+.book .field input {
+  padding: 11px 14px;
+  border: 1px solid #cbb98c;
+  border-bottom: 2px solid var(--gold);
+  border-radius: 2px;
+  background: rgba(255, 251, 238, 0.6);
+  box-shadow: inset 0 2px 5px rgba(90, 60, 25, 0.14);
+  color: #2b1a10;
+  font-family: var(--quill);
+  font-size: 18px;
+  letter-spacing: 0.02em;
+  transition: background 0.2s, border-color 0.2s, box-shadow 0.2s;
+}
+.book .field input::placeholder { font-style: italic; color: #a8967a; }
+.book .field input:hover { background: rgba(255, 252, 242, 0.85); }
+.book .field input:focus {
+  border-color: var(--crimson);
+  border-bottom-color: var(--crimson);
+  background: #fffdf6;
+  box-shadow: inset 0 2px 5px rgba(90, 60, 25, 0.1), 0 0 0 3px rgba(179, 139, 46, 0.4);
+}
+.book .field:focus-within > span { color: var(--crimson-dark); }
+
+.book .auth-form .btn.solid {
+  margin-top: 8px;
+  padding: 14px 20px;
+  border: 1px solid var(--gold);
+  border-radius: 2px;
+  background: linear-gradient(#8f2236, #651422);
+  box-shadow: inset 0 0 0 3px #7f1b2c, inset 0 0 0 4px rgba(217, 191, 122, 0.65), 0 4px 10px rgba(60, 10, 20, 0.35);
+  color: var(--gold-soft);
+  font-family: var(--caps);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+  transition: filter 0.2s, box-shadow 0.2s, transform 0.15s;
+}
+.book .auth-form .btn.solid:hover:not(:disabled) {
+  filter: brightness(1.12);
+  box-shadow: inset 0 0 0 3px #7f1b2c, inset 0 0 0 4px var(--gold-soft), 0 6px 16px rgba(60, 10, 20, 0.45), 0 0 18px rgba(217, 191, 122, 0.35);
+}
+.book .auth-form .btn.solid:active:not(:disabled) { transform: translateY(1px); }
+
+.book .success, .book .error { font-family: var(--quill); font-size: 16px; }
+
+/* matching type on the welcome page and the bookmarks */
+.intro h2 { font-size: 36px; }
+.intro-text { font-family: var(--quill); font-size: 16px; line-height: 1.7; }
+.intro-list li { font-family: var(--quill); font-size: 15px; }
+.intro-turn, .intro-turn button.link { font-family: var(--quill); font-size: 15px; }
+.intro-turn button.link { font-style: italic; }
+.bookmark { font-family: var(--caps); font-weight: 600; font-size: 14px; letter-spacing: 0.18em; text-transform: uppercase; }

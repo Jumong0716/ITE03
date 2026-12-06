@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import api from './api';
 import StudentApp from './StudentApp';
+import BookCover from './BookCover';
 import './App.css';
 import './account.css';
 
@@ -21,7 +22,7 @@ function BrandPanel() {
   );
 }
 
-export default function App() {
+function AuthBook() {
   const [mode, setMode] = useState('login');
   const [form, setForm] = useState({
     name: '', email: '', password: '', password_confirmation: ''
@@ -195,11 +196,20 @@ export default function App() {
     );
   };
 
+  // one labelled line on the parchment
+  const field = (label, props) => (
+    <label className="field">
+      <span>{label}</span>
+      <input {...props} value={form[props.name]} onChange={handleChange} required />
+    </label>
+  );
+
   const formPage = (formMode) => {
     const active = mode === formMode;
     return (
       <div className="auth-form">
         <h1>{formMode === 'login' ? 'Sign in' : 'Create account'}</h1>
+        <span className="orn" aria-hidden="true"><i /><b>✦</b><i /></span>
         <p className="lead">
           {formMode === 'login'
             ? 'Enter your details to open the register.'
@@ -210,44 +220,15 @@ export default function App() {
         {active && error && <p className="error">{error}</p>}
 
         <form onSubmit={handleSubmit}>
-          {formMode === 'register' && (
-            <input
-              name="name"
-              placeholder="Full name"
-              value={form.name}
-              onChange={handleChange}
-              required
-            />
-          )}
-
-          <input
-            type="email"
-            name="email"
-            placeholder="Email address"
-            value={form.email}
-            onChange={handleChange}
-            required
-          />
-
-          <input
-            type="password"
-            name="password"
-            placeholder="Password (minimum 8 characters)"
-            value={form.password}
-            onChange={handleChange}
-            required
-          />
-
-          {formMode === 'register' && (
-            <input
-              type="password"
-              name="password_confirmation"
-              placeholder="Confirm password"
-              value={form.password_confirmation}
-              onChange={handleChange}
-              required
-            />
-          )}
+          {formMode === 'register' && field('Full name', { name: 'name', placeholder: 'e.g. Harry Potter', autoComplete: 'name' })}
+          {field('Email address', { type: 'email', name: 'email', placeholder: 'you@example.com', autoComplete: 'email' })}
+          {field('Password', {
+            type: 'password', name: 'password', placeholder: 'At least 8 characters',
+            autoComplete: formMode === 'register' ? 'new-password' : 'current-password'
+          })}
+          {formMode === 'register' && field('Confirm password', {
+            type: 'password', name: 'password_confirmation', placeholder: 'Repeat your password', autoComplete: 'new-password'
+          })}
 
           <button className="btn solid" type="submit" disabled={loading || !active}>
             {loading && active ? 'Please wait...' :
@@ -290,20 +271,22 @@ export default function App() {
     <main className="auth-screen">
       <BrandPanel />
 
-      <div className="auth-tabs" role="tablist">
-        {[['login', 'Sign in'], ['register', 'Register']].map(([key, label]) => (
-          <button
-            key={key}
-            type="button"
-            role="tab"
-            aria-selected={mode === key}
-            className={`auth-tab ${mode === key ? 'active' : ''}`}
-            onClick={() => switchMode(key)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <div className="book-wrap">
+        {/* bookmarks stuck into the side of the book switch between the two pages */}
+        <div className="bookmarks" role="tablist" aria-label="Sign in or register">
+          {[['login', 'Sign in'], ['register', 'Register']].map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={mode === key}
+              className={`bookmark ${mode === key ? 'active' : ''}`}
+              onClick={() => switchMode(key)}
+            >
+              <span>{label}</span>
+            </button>
+          ))}
+        </div>
 
       <div className="book" data-mode={mode} data-flip={flip}>
         <section className="page page-left base">{introPage('register')}</section>
@@ -324,6 +307,22 @@ export default function App() {
           </div>
         </div>
       </div>
+      </div>
     </main>
+  );
+}
+
+// The closed book shows first; once it has been opened the login book is revealed.
+export default function App() {
+  const [showCover, setShowCover] = useState(true);
+
+  return (
+    <>
+      {showCover && <BookCover onDone={() => setShowCover(false)} />}
+      {/* inert keeps keyboard focus off the form while the cover is up */}
+      <div inert={showCover}>
+        <AuthBook />
+      </div>
+    </>
   );
 }
